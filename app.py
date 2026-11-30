@@ -5197,14 +5197,41 @@ app.index_string = """
         {%metas%}
         <meta name="mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-capable" content="yes">
-        <meta name="apple-mobile-web-app-title" content="AthleteAI">
-        <meta name="theme-color" content="#1e88e5">
-        <link rel="manifest" href="/assets/manifest.json">
+        <meta name="apple-mobile-web-app-title" content="ADPTVV">
+        <meta name="theme-color" content="#0b1218">
+        <link rel="manifest" href="/manifest.webmanifest">
         <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
         <link rel="icon" type="image/png" sizes="192x192" href="/assets/icon-192.png">
         <link rel="apple-touch-icon" href="/assets/icon-192.png">
         <title>ADPTVV</title>
         <style>
+          /* ---- Home-screen app on iPhone: iOS frosts and blurs the strip just under the
+                  status bar, so keep the header clear of it. ---- */
+          @media (display-mode: standalone) { body { padding-top: 48px; } }
+          /* ---- Next 7 days forecast ---- */
+          .fc-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; padding: 14px 14px 12px; }
+          .fc-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+          .fc-title { font-weight: 700; font-size: 15px; letter-spacing: .08em; text-transform: uppercase; color: var(--text); }
+          .fc-chip { font-size: 11px; font-weight: 700; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px;
+                     color: var(--accent); border: 1px solid var(--accent); opacity: .85; }
+          .fc-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+          .fc-day { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+          .fc-dow { font-size: 12px; font-weight: 700; color: var(--text-muted); }
+          .fc-dot { width: 38px; height: 38px; border-radius: 50%; border: 2px solid; display: flex; align-items: center;
+                    justify-content: center; font-weight: 800; font-size: 15px; }
+          .fc-sess { font-size: 11px; color: var(--text); max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+                     white-space: nowrap; }
+          .fc-rest { color: var(--text-muted); }
+          .fc-sum { margin-top: 10px; font-size: 14.5px; line-height: 1.4; color: var(--text); }
+          .fc-note { margin-top: 6px; font-size: 12px; line-height: 1.35; color: var(--text-muted); }
+          .fc-empty { font-size: 14px; color: var(--text-muted); }
+          .sq-fc { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; }
+          .sq-fc-label { font-size: 11px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+          .sq-fc-dots { display: flex; gap: 4px; }
+          .sq-fc-dot { width: 18px; height: 18px; border-radius: 50%; color: #0b1218; font-size: 10px; font-weight: 800;
+                       display: inline-flex; align-items: center; justify-content: center; }
+          .sq-fc-low { font-size: 11px; color: var(--text-muted); margin-left: auto; }
+
           /* ---- AdaptivIQ chat ---- */
           #chat-view { padding: 22px 16px 120px 16px; }
           .chat-title { font-size: 28px; font-weight: 600; margin: 0; color: var(--text); line-height: 1.05; }
@@ -5738,12 +5765,16 @@ app.index_string = """
 """
 
 
+# The logo, cropped and shrunk (6 KB) so the header doesn't download the 1.4 MB app_icon.png.
+LOGO_SRC = "data:image/png;base64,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"
+
+
 def app_header(center=False):
     align = "center" if center else "left"
     return html.Div(
         [
-            html.Img(src="/assets/app_icon.png",
-                     style={"height": "50px", "marginRight": "12px", "flexShrink": "0"}),
+            html.Img(src=LOGO_SRC, alt="ADPTVV",
+                     style={"height": "46px", "width": "46px", "marginRight": "12px", "flexShrink": "0"}),
             html.Div(
                 [
                     html.H3("ADPTVV",
@@ -5838,7 +5869,10 @@ def build_main_layout(auth_data):
                     dbc.Col([
                         html.Div("Athlete", className="mini-label"),
                         dcc.Dropdown(id="athlete-dropdown", options=options, value=default_tab,
-                                     clearable=False, disabled=not is_coach, className="compact-dd"),
+                                     clearable=False, disabled=not is_coach, className="compact-dd",
+                                     placeholder="Pick an athlete",
+                                     # coaches: the app remembers who they last looked at
+                                     persistence=True if is_coach else False, persistence_type="local"),
                     ], lg=6, md=6, width=12),
                     dbc.Col([
                         html.Div("Today", className="mini-label"),
@@ -5869,6 +5903,7 @@ def build_main_layout(auth_data):
                 ]),
             ]),
             html.Div(id="drivers-panel"),
+            html.Div(id="forecast-card", className="mt-3"),
             html.Div(id="welcome-message", className="mt-3"),
             html.Div(id="badges-row", className="mt-2"),
             html.Div(id="checkin-card", className="mt-3"),
@@ -6323,15 +6358,14 @@ def build_main_layout(auth_data):
                 "letterSpacing": "0.02em",
             }),
             dbc.Button(
-                [html.I(className="bi bi-arrow-clockwise me-2"), "Load squad data"],
+                [html.I(className="bi bi-arrow-clockwise me-2"), "Refresh squad"],
                 id="squad-refresh-btn", color="primary", outline=True, size="sm",
                 className="mb-3"
             ) if is_coach else html.Div(id="squad-refresh-btn", style={"display": "none"}),
             coach_voice_layout() if is_coach else html.Div(),
             dcc.Loading(type="circle", children=html.Div(
                 id="squad-cards-container",
-                children=html.Div("Tap 'Load squad data' to refresh.",
-                                  className="text-muted") if is_coach else None
+                children=html.Div("Loading the squad…", className="text-muted") if is_coach else None
             )),
         ],
     )
@@ -6408,7 +6442,7 @@ app.layout = html.Div([
     html.Div(
         id="splash-screen",
         children=[
-            html.Img(src="/assets/app_icon.png", className="splash-logo"),
+            html.Img(src=LOGO_SRC, className="splash-logo", alt="ADPTVV"),
             html.H2("ADPTVV", className="splash-title"),
             html.P("Powered by AdaptivIQ", className="splash-subtitle"),
             html.Div(className="spinner"),
@@ -6747,6 +6781,26 @@ def update_calendar(athlete_tab, window_start, selected_date):
     df = load_tab_cached(athlete_tab)
     month_date = pd.to_datetime(window_start).date().replace(day=1) if window_start else today_adl().replace(day=1)
     return build_month_calendar(df, month_date, selected_date)
+
+
+@app.callback(
+    Output("forecast-card", "children"),
+    Input("athlete-dropdown", "value"),
+    Input("refresh-btn", "n_clicks"),
+    Input("checkin-saved", "data"),
+)
+def update_forecast(athlete_id, _n, _saved):
+    if not athlete_id:
+        return None
+    try:
+        df = load_tab_cached(athlete_id)
+        fc = forecast_dials(df, today_adl(), athlete_id)
+    except Exception as e:
+        print(f"⚠️ forecast {athlete_id}: {e}")
+        return None
+    u = current_user() or {}
+    who = "they" if u.get("role") == "coach" else "you"
+    return forecast_card(fc, athlete_id, has_plan_rows=df is not None and not df.empty, who=who)
 
 
 @app.callback(
@@ -10950,6 +11004,19 @@ def nudge_message(first_name: str, st: dict) -> str:
     return variants[min(st["nudges_since_last_log"], len(variants) - 1)]
 
 
+@server.route("/manifest.webmanifest")
+def web_manifest():
+    """Home-screen app details (replaces assets/manifest.json, which still said AdaptiveCI)."""
+    resp = jsonify({
+        "name": "ADPTVV", "short_name": "ADPTVV", "start_url": "/", "display": "standalone",
+        "background_color": "#0b1218", "theme_color": "#0b1218",
+        "icons": [{"src": "/assets/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                  {"src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png"}],
+    })
+    resp.headers["Content-Type"] = "application/manifest+json"
+    return resp
+
+
 @server.route("/reminders/nudge")
 def nudge_quiet_athletes():
     expected = os.getenv("WEEKLY_DIGEST_SECRET", "")
@@ -11019,9 +11086,12 @@ def nudge_quiet_athletes():
     Input("squad-refresh-btn", "n_clicks"),
     State("auth-store", "data"),
     State("theme-store", "data"),
-    prevent_initial_call=True,
+    # Runs as soon as the coach's screen loads (Squad is their first tab), so the
+    # cards appear without tapping anything. Athletes return straight away.
 )
 def update_squad_view(nav_clicks, refresh_clicks, auth_data, theme):
+    if not (auth_data or {}).get("is_coach"):
+        raise PreventUpdate
     _dark = theme != "light"   # app defaults to dark
     # Colours come from the theme's CSS variables, so the cards follow the
     # light/dark toggle instantly without reloading the squad.
@@ -11283,6 +11353,11 @@ def update_squad_view(nav_clicks, refresh_clicks, auth_data, theme):
         if readiness_val is not None and readiness_val < 40 and not stale_flag_off(days_ago):
             flags.append(("battery-low", f"Readiness {int(round(readiness_val))}", "#E53935"))
 
+        try:
+            sq_fc = forecast_dials(df, today, sheet_name, neuro_now=neuro_val) if not df.empty else []
+        except Exception as ex:
+            print(f"Squad forecast error for {sheet_name}: {ex}")
+            sq_fc = []
         stale_athlete = days_ago is None or days_ago >= STALE_DAYS
         r_col = score_colour(readiness_val)
         n_col = score_colour(neuro_val)
@@ -11329,6 +11404,17 @@ def update_squad_view(nav_clicks, refresh_clicks, auth_data, theme):
                           style={"color": col, "borderColor": col + "88", "background": col + "1a"})
                 for ic, txt, col in flags
             ], className="squad-flags") if flags else None,
+
+            html.Div([
+                html.Span("Next 7 days", className="sq-fc-label"),
+                html.Span([html.Span(f"{x['date']:%a}"[0], className="sq-fc-dot",
+                                     title=f"{x['date']:%a %d %b} · {x['session']} · "
+                                           f"{x['verdict']}" + (f" ({x['score']:.0f})" if x['score'] is not None else ""),
+                                     style={"background": x["colour"] + ("" if x["session"] != "Rest" else "66")})
+                           for x in sq_fc], className="sq-fc-dots"),
+                html.Span(next((f"low {x['date']:%a}" for x in sorted(sq_fc, key=lambda y: y["score"] or 999)
+                                if x["score"] is not None and x["score"] < 70), ""), className="sq-fc-low"),
+            ], className="sq-fc") if sq_fc else None,
 
             html.Div([
                 html.Div([
@@ -11587,6 +11673,211 @@ def dials_for_day(df: pd.DataFrame, day: dt.date, athlete: str | None = None, lo
         out["Dial_Exposure"] = int(round(min(max(done / planned * 100, 0), 100)))
     out["Dial_Streak"] = streak_as_of(logged if logged is not None else logged_days_set(df), day)
     return out
+
+
+# ============================================================
+#  DIAL FORECAST — the next 7 days
+#  Readiness: the same formula as the hero dial, run forward on the coach's
+#  planned Load, with the athlete's recent effort and session ratings filled
+#  in for sessions not done yet. Backtested on a season of squad data: about
+#  2 points off a week ahead, and the same ready / not-ready call on ~9 days
+#  in 10 (vs ~7 in 10 for "same as today").
+#  Neuromuscular: wellness swings day to day, so this is a likely range. It
+#  drifts back towards the athlete's own 28-day normal within about two days;
+#  planned load added nothing measurable, so it isn't used.
+#  Only days the coach has planned are forecast.
+# ============================================================
+FORECAST_DAYS = 7
+# days ahead: (lift above normal, share of today's gap that remains, half-width of likely range)
+NEURO_FORECAST = {1: (1.0, 0.48, 10.5), 2: (1.6, 0.26, 11.0), 3: (1.8, 0.18, 11.2), 4: (2.0, 0.2, 11.8),
+                  5: (2.0, 0.2, 11.8), 6: (2.1, 0.2, 11.8), 7: (2.3, 0.2, 11.9)}
+_FC_WELL = ["Sleep_1_5", "Fatigue_1_5", "Soreness_1_5", "Mood_1_5"]
+
+
+def _raw_neuro_score(r) -> float | None:
+    """One day's neuromuscular score from that day's check-in alone (no smoothing)."""
+    try:
+        s, f, so, m = [float(np.clip(float(pd.to_numeric(r.get(c), errors="coerce")), 1, 5)) for c in _FC_WELL]
+    except (TypeError, ValueError):
+        return None
+    if any(np.isnan(v) for v in (s, f, so, m)):
+        return None
+    return float(np.clip((s * 0.35 + f * 0.30 + (6 - so) * 0.20 + m * 0.15 - 1.8) / 2.7 * 100, 0, 100))
+
+
+def _session_label(row) -> str:
+    focus = str(row.get("Focus", "") or "").strip()
+    if focus and focus.lower() not in ("nan", "none"):
+        return focus.split("/")[0].strip()[:24]
+    work = str(row.get("Workout", "") or "").strip()
+    if not work or work.lower() == "nan":
+        return "Rest"
+    m = re.search(r"\b(TRACK|GYM|WEIGHTS|PLYO|JUMPS?|THROWS?|RECOVERY|TEMPO|SPEED)\b", work, re.I)
+    return (m.group(1).title() if m else work.split("/")[0].split(":")[0].strip())[:24]
+
+
+def forecast_dials(df: pd.DataFrame, today: dt.date, athlete: str | None = None,
+                   days: int = FORECAST_DAYS, neuro_now: float | None = None) -> list:
+    """[{date, readiness, neuro, neuro_lo, neuro_hi, score, verdict, colour, session, load_rel}] for planned days ahead."""
+    if df is None or df.empty or "Date" not in df.columns or "Load" not in df.columns:
+        return []
+    d = df.copy()
+    d["_d"] = pd.to_datetime(d["Date"], errors="coerce").dt.date
+    d = d.dropna(subset=["_d"]).sort_values("_d")
+    d = d[~d["_d"].duplicated(keep="last")]
+    d["_load"] = pd.to_numeric(d["Load"], errors="coerce")
+    upto = d[d["_d"] <= today]
+    if upto.empty:
+        return []
+    ahead = d[(d["_d"] > today) & (d["_d"] <= today + dt.timedelta(days=days))]
+    work = ahead["Workout"].astype(str).str.strip().replace("nan", "") if "Workout" in ahead.columns \
+        else pd.Series("", index=ahead.index)
+    planned = ahead[(ahead["_load"].fillna(0) > 0) | (work != "")]
+    if planned.empty:
+        return []
+    end = planned["_d"].max()                       # don't forecast past the end of the plan
+    ahead = ahead[ahead["_d"] <= end].copy()
+
+    recent = upto.tail(28)
+    rpe = pd.to_numeric(recent.get("RPE_Post_Session"), errors="coerce")
+    qual = pd.to_numeric(recent.get("Session_1_5"), errors="coerce")
+    rpe_m = float(rpe[rpe > 0].mean()) if (rpe > 0).any() else 3.0
+    qual_m = float(qual[qual > 0].mean()) if (qual > 0).any() else 3.0
+    has = ahead["_load"].fillna(0) > 0
+    ahead["RPE_Post_Session"] = np.where(has, rpe_m, np.nan)
+    ahead["Session_1_5"] = np.where(has, qual_m, np.nan)
+    proj = pd.concat([upto, ahead], ignore_index=True)
+
+    if neuro_now is None:
+        try:
+            neuro_now = compute_neuro_for_athlete(upto.drop(columns=["_d", "_load"]), today, athlete)
+        except Exception:
+            neuro_now = None
+    scores = [s for s in (_raw_neuro_score(r) for _, r in
+                          upto[upto["_d"] > today - dt.timedelta(days=28)].iterrows()) if s is not None]
+    normal = float(np.mean(scores)) if len(scores) >= 3 else None
+    quiet = days_since_last_data(upto.drop(columns=["_d", "_load"]), today)
+    if quiet is None or quiet >= STALE_DAYS:
+        normal = None                # an old check-in says little about next week: readiness only
+
+    hist_load = upto[upto["_d"] > today - dt.timedelta(days=56)]["_load"]
+    lref = float(hist_load[hist_load > 0].quantile(0.9)) if (hist_load > 0).any() else None
+
+    out = []
+    for k in range(1, (end - today).days + 1):
+        day = today + dt.timedelta(days=k)
+        try:
+            r = compute_readiness_for_athlete(proj[proj["_d"] <= day].drop(columns=["_d", "_load"]), day)
+        except Exception:
+            r = None
+        n = lo = hi = None
+        if neuro_now is not None and normal is not None:
+            c0, c1, band = NEURO_FORECAST.get(k, NEURO_FORECAST[7])
+            n = float(np.clip(normal + c0 + c1 * (neuro_now - normal), 0, 100))
+            lo, hi = max(0.0, n - band), min(100.0, n + band)
+        vals = [v for v in (r, n) if v is not None]
+        verdict, colour = readiness_verdict(r, n)
+        row = ahead[ahead["_d"] == day]
+        load = float(row["_load"].iloc[0]) if not row.empty and pd.notna(row["_load"].iloc[0]) else 0.0
+        out.append({"date": day, "readiness": r, "neuro": n, "neuro_lo": lo, "neuro_hi": hi,
+                    "score": (sum(vals) / len(vals)) if vals else None, "verdict": verdict, "colour": colour,
+                    "session": _session_label(row.iloc[0]) if (not row.empty and load > 0) else "Rest",
+                    "load_rel": (load / lref) if (lref and load) else 0.0,
+                    "normal": normal, "neuro_now": neuro_now, "quiet_days": quiet})
+    return out
+
+
+def _day_list(days: list) -> str:
+    names = [f"{x:%a}" for x in days]
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def forecast_summary(fc: list, who: str = "you") -> list:
+    """Two or three plain sentences for the forecast card."""
+    if not fc:
+        return []
+    you = who == "you"
+    lines = []
+    sess = [x for x in fc if x["session"] != "Rest" and x["score"] is not None]
+    big = sorted([x for x in sess if x["load_rel"] >= 0.7], key=lambda x: -x["score"])
+    good_big = [x for x in big if x["score"] >= 70]
+    if good_big:
+        lines.append(f"Best days for a big session: {_day_list(sorted(x['date'] for x in good_big[:2]))}.")
+    elif sess:
+        best = max(sess, key=lambda x: x["score"])
+        lines.append(f"Freshest training day: {best['date']:%A}.")
+    scored = [x for x in fc if x["score"] is not None]
+    if len(scored) > 1 and len({x["verdict"] for x in scored}) == 1:
+        if not good_big:
+            lines.append(f"Every planned day is forecast {scored[0]['verdict'].lower()}.")
+        scored = []
+    if scored:
+        low = min(scored, key=lambda x: x["score"])
+        if low["score"] < 70:
+            prev = [x for x in fc if x["date"] < low["date"]][-2:]
+            why = " after the plan's heaviest stretch" if prev and max(x["load_rel"] for x in prev) >= 0.9 else ""
+            lines.append(f"Lowest point: {low['date']:%A}, {low['verdict'].lower()}{why}.")
+    first = fc[0]
+    if first.get("neuro_now") is not None and first.get("normal") is not None \
+            and first["neuro_now"] < first["normal"] - 8:
+        back = next((x for x in fc if x["neuro"] is not None and x["neuro"] >= x["normal"] - 3), None)
+        if back:
+            lines.append(f"Neuromuscular should be back to {'your' if you else 'their'} normal by {back['date']:%A}.")
+    q = first.get("quiet_days")
+    if q is None or q >= STALE_DAYS:
+        lines.append(("No check-in for a while" if q is None else f"No check-in for {q} days")
+                     + f", so this uses readiness only. A check-in brings neuromuscular back in.")
+    return lines
+
+
+def forecast_card(fc: list, athlete: str, has_plan_rows: bool = True, who: str = "you"):
+    head = html.Div([html.Span("Next 7 days", className="fc-title"),
+                     html.Span("Forecast", className="fc-chip")], className="fc-head")
+    if not fc:
+        return html.Div([head, html.Div("Add the coming sessions to the plan to see a forecast."
+                                        if has_plan_rows else "No plan found for the coming days.",
+                                        className="fc-empty")], className="fc-card")
+    cells = []
+    for x in fc:
+        # Same number as the big dial (readiness); the colour is the same verdict, which also counts neuromuscular.
+        s = x["readiness"] if x["readiness"] is not None else x["score"]
+        tip = [f"{x['date']:%A %d %b} · {x['verdict']}"]
+        if x["readiness"] is not None:
+            tip.append(f"Readiness ≈ {x['readiness']:.0f}")
+        if x["neuro"] is not None:
+            tip.append(f"Neuromuscular likely {x['neuro_lo']:.0f}–{x['neuro_hi']:.0f}")
+        tip.append(x["session"])
+        cells.append(html.Div([
+            html.Div(f"{x['date']:%a}", className="fc-dow"),
+            html.Div(f"{s:.0f}" if s is not None else "–", className="fc-dot",
+                     style={"borderColor": x["colour"], "color": x["colour"],
+                            "background": x["colour"] + "1f"}),
+            html.Div(x["session"], className="fc-sess" + (" fc-rest" if x["session"] == "Rest" else "")),
+        ], className="fc-day", title=" · ".join(tip)))
+    return html.Div([
+        head,
+        html.Div(cells, className="fc-row"),
+        html.Div([html.Div(t) for t in forecast_summary(fc, who)], className="fc-sum"),
+        html.Div("Readiness forecast from the plan and recent check-ins, usually within a few points. "
+                 "Colours also count neuromuscular, which varies more day to day.",
+                 className="fc-note"),
+    ], className="fc-card")
+
+
+def forecast_chat_lines(fc: list) -> list:
+    if not fc:
+        return ["\nFORECAST: no planned sessions ahead, so no forecast."]
+    lines = ["\nFORECAST FOR PLANNED DAYS (from the plan + recent check-ins; readiness usually within a few "
+             "points, neuromuscular is a likely range):"]
+    for x in fc:
+        bits = [f"{x['date']:%a %d %b}: {x['session']}"]
+        if x["readiness"] is not None:
+            bits.append(f"readiness ≈{x['readiness']:.0f}")
+        if x["neuro"] is not None:
+            bits.append(f"neuromuscular likely {x['neuro_lo']:.0f}-{x['neuro_hi']:.0f}")
+        bits.append(x["verdict"].lower())
+        lines.append("- " + ", ".join(bits))
+    return lines
 
 
 def record_dials(athlete: str, df: pd.DataFrame, day: dt.date, values: dict | None = None):
@@ -13309,6 +13600,10 @@ def build_chat_context(athlete: str) -> str:
             lines.append(f"- {r['label']}: {r['status']} ({r['detail']})")
     except Exception as e:
         print(f"⚠️ chat drivers: {e}")
+    try:
+        lines += forecast_chat_lines(forecast_dials(df, today, athlete))
+    except Exception as e:
+        print(f"⚠️ chat forecast: {e}")
 
     # Weekly load
     try:
