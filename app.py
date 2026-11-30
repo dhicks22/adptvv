@@ -490,7 +490,8 @@ def calc_daily_readiness(load_series, rpe_series, quality_series, span=7):
             base_readiness = 55.0 + (acwr / 0.8) * 20.0
         elif acwr <= 1.3:
             if acwr <= 1.0:
-                base_readiness = 60.0 + ((acwr - 0.8) / 0.2) * 25.0
+                # 75 at 0.8 (where the line below ends) up to 85 at 1.0, so there is no jump at 0.8
+                base_readiness = 75.0 + ((acwr - 0.8) / 0.2) * 10.0
             else:
                 base_readiness = 85.0 - ((acwr - 1.0) / 0.3) * 10.0
         elif acwr <= 1.5:
@@ -5207,9 +5208,11 @@ app.index_string = """
         <style>
           /* ---- Home-screen app on iPhone: iOS frosts and blurs the strip just under the
                   status bar, so keep the header clear of it. ---- */
-          @media (display-mode: standalone) { body { padding-top: 48px; } }
+          @media (max-width: 768px) { body { padding-top: 28px !important; } }          /* phone in the browser */
+          @media (max-width: 768px) and (display-mode: standalone) { body { padding-top: 64px !important; } }  /* home-screen app */
           /* ---- Next 7 days forecast ---- */
-          .fc-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; padding: 14px 14px 12px; }
+          .fc-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; padding: 14px 14px 12px;
+                     max-width: 620px; margin: 0 auto; }   /* same width as the other Home cards on a PC */
           .fc-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
           .fc-title { font-weight: 700; font-size: 15px; letter-spacing: .08em; text-transform: uppercase; color: var(--text); }
           .fc-chip { font-size: 11px; font-weight: 700; letter-spacing: .06em; padding: 1px 8px; border-radius: 999px;
@@ -5903,12 +5906,12 @@ def build_main_layout(auth_data):
                 ]),
             ]),
             html.Div(id="drivers-panel"),
-            html.Div(id="forecast-card", className="mt-3"),
             html.Div(id="welcome-message", className="mt-3"),
             html.Div(id="badges-row", className="mt-2"),
             html.Div(id="checkin-card", className="mt-3"),
             html.Div(id="eyecheck-card", className="mt-3"),
             html.Div(id="today-session-card", className="mt-3"),
+            html.Div(id="forecast-card", className="mt-3"),
             html.Div(pb_card_layout(), className="mt-3"),
             html.Div(id="motivational-message", style={"display": "none"}),
             html.Div(id="garmin-status-badge", className="mt-2"),
