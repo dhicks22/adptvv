@@ -5208,8 +5208,8 @@ app.index_string = """
         <style>
           /* ---- Home-screen app on iPhone: iOS frosts and blurs the strip just under the
                   status bar, so keep the header clear of it. ---- */
-          @media (max-width: 768px) { body { padding-top: 28px !important; } }          /* phone in the browser */
-          @media (max-width: 768px) and (display-mode: standalone) { body { padding-top: 64px !important; } }  /* home-screen app */
+          @media (max-width: 768px) { body { padding-top: 14px !important; } }          /* phone in the browser */
+          @media (max-width: 768px) and (display-mode: standalone) { body { padding-top: 32px !important; } }  /* home-screen app */
           /* ---- Next 7 days forecast ---- */
           .fc-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; padding: 14px 14px 12px;
                      max-width: 620px; margin: 0 auto; }   /* same width as the other Home cards on a PC */
