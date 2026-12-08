@@ -11413,7 +11413,9 @@ def update_squad_view(nav_clicks, refresh_clicks, auth_data, theme):
                 html.Span([html.Span(f"{x['date']:%a}"[0], className="sq-fc-dot",
                                      title=f"{x['date']:%a %d %b} · {x['session']} · "
                                            f"{x['verdict']}" + (f" ({x['score']:.0f})" if x['score'] is not None else ""),
-                                     style={"background": x["colour"] + ("" if x["session"] != "Rest" else "66")})
+                                     style={"background": _RING_COLOURS[dial_class_from_score(
+                                         x["readiness"] if x["readiness"] is not None else x["score"])]
+                                         + ("" if x["session"] != "Rest" else "66")})
                            for x in sq_fc], className="sq-fc-dots"),
                 html.Span(next((f"low {x['date']:%a}" for x in sorted(sq_fc, key=lambda y: y["score"] or 999)
                                 if x["score"] is not None and x["score"] < 70), ""), className="sq-fc-low"),
@@ -11842,7 +11844,7 @@ def forecast_card(fc: list, athlete: str, has_plan_rows: bool = True, who: str =
                                         className="fc-empty")], className="fc-card")
     cells = []
     for x in fc:
-        # Same number as the big dial (readiness); the colour is the same verdict, which also counts neuromuscular.
+        # Same number and colour scale as the big readiness dial: blue 80+, green 60+, amber 40+, red below.
         s = x["readiness"] if x["readiness"] is not None else x["score"]
         tip = [f"{x['date']:%A %d %b} · {x['verdict']}"]
         if x["readiness"] is not None:
@@ -11853,8 +11855,8 @@ def forecast_card(fc: list, athlete: str, has_plan_rows: bool = True, who: str =
         cells.append(html.Div([
             html.Div(f"{x['date']:%a}", className="fc-dow"),
             html.Div(f"{s:.0f}" if s is not None else "–", className="fc-dot",
-                     style={"borderColor": x["colour"], "color": x["colour"],
-                            "background": x["colour"] + "1f"}),
+                     style={"borderColor": (c := _RING_COLOURS[dial_class_from_score(s)]), "color": c,
+                            "background": c + "1f"}),
             html.Div(x["session"], className="fc-sess" + (" fc-rest" if x["session"] == "Rest" else "")),
         ], className="fc-day", title=" · ".join(tip)))
     return html.Div([
@@ -11862,7 +11864,7 @@ def forecast_card(fc: list, athlete: str, has_plan_rows: bool = True, who: str =
         html.Div(cells, className="fc-row"),
         html.Div([html.Div(t) for t in forecast_summary(fc, who)], className="fc-sum"),
         html.Div("Readiness forecast from the plan and recent check-ins, usually within a few points. "
-                 "Colours also count neuromuscular, which varies more day to day.",
+                 "Colours match the readiness dial: blue 80+, green 60+, amber 40+, red below.",
                  className="fc-note"),
     ], className="fc-card")
 
