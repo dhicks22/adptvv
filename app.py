@@ -2196,7 +2196,9 @@ def make_ai_suggestions(
     session_block = (
         f"SESSION — {selected_date_dt}\n"
         f"Workout: {workout}\n"
-        f"Focus: {focus_txt}\n"
+        + (f"Prescribed gym loads from the athlete's PBs: {'; '.join(_presc)}\n"
+           if (_presc := prescription_lines(df.loc[row_idx], athlete_name) if row_idx is not None else []) else "")
+        + f"Focus: {focus_txt}\n"
         f"Venue: {venue}\n"
         f"Post-session RPE (1–5): {session_rpe}\n"
         f"Session quality / execution (1–5): {session_quality}\n"
@@ -3680,6 +3682,144 @@ def parse_gym_sets(text) -> list:
     return out
 
 
+# ============================================================
+#  PRESCRIBED LOADS — "4x3@80% Trapbar DL" in the plan → 160 kg
+#  Reads percentage prescriptions the coach writes in the Workout (or Notes)
+#  column and turns them into kilograms from the athlete's own gym PB
+#  (its estimated 1RM), rounded to the nearest 2.5 kg.
+# ============================================================
+_PRESC_PCT_LIST_RE = re.compile(r"(?<![\d.])((?:\d{2,3}(?:\.\d+)?\s*/\s*){1,5}\d{2,3}(?:\.\d+)?)\s*%")
+_PRESC_PCT_RE = re.compile(
+    r"(?<![\d./])(\d{2,3}(?:\.\d+)?)\s*%?(?:\s*(?:-|–|to)\s*(\d{2,3}(?:\.\d+)?))?\s*%"
+    r"(?!\s*(?:of\s*)?(?:bw|body|bodyweight|max\s*(?:speed|velocity|v)|vmax|mas|hr|effort|intensity\s*sprint))", re.I)
+_PRESC_SR_RE = re.compile(r"(?<![\d.])(\d{1,2})\s*[x×]\s*(\d{1,2})(?![\d.])(?!\s*(?:m\b|metres|meters|s\b|sec))", re.I)
+_PRESC_SPLIT_RE = re.compile(r"[\n;|]|\s/\s|/(?=\s*[A-Za-z])|\s\+\s|,|\band\b", re.I)
+_PRESC_TRACK_RE = re.compile(r"\d+\s*m\b|\bfly\b|sprint|tempo|accel|bounds?|hops?", re.I)
+PRESC_PCT_RANGE = (30.0, 110.0)
+
+
+def _plate(kg: float) -> float:
+    return round(kg / 2.5) * 2.5
+
+
+def _fmt_kg(kg: float) -> str:
+    return f"{kg:g}"
+
+
+def _clause_presc(text: str) -> list:
+    """[(sets, reps, [(lo, hi), ...])] percentage prescriptions in one bit of text."""
+    out, used = [], []
+    pcts = []
+    for m in _PRESC_PCT_LIST_RE.finditer(text):
+        vals = [float(v) for v in re.split(r"\s*/\s*", m.group(1))]
+        pcts.append((m.start(), m.end(), [(v, v) for v in vals]))
+        used.append((m.start(), m.end()))
+    for m in _PRESC_PCT_RE.finditer(text):
+        if any(m.start() < e and m.end() > s0 for s0, e in used):
+            continue
+        lo = float(m.group(1)); hi = float(m.group(2)) if m.group(2) else lo
+        pcts.append((m.start(), m.end(), [(min(lo, hi), max(lo, hi))]))
+    pcts = [(pos, end, [(lo, hi) for lo, hi in vals if PRESC_PCT_RANGE[0] <= lo <= hi <= PRESC_PCT_RANGE[1]])
+            for pos, end, vals in pcts]
+    pcts = [(pos, end, vals) for pos, end, vals in pcts if vals]
+    if not pcts:
+        return out
+    srs = [(m.start(), int(m.group(1)), int(m.group(2))) for m in _PRESC_SR_RE.finditer(text)]
+    for pos, end, vals in sorted(pcts):
+        after = re.match(r"\s*[x×]\s*(\d{1,2})(?![\d.])", text[end:])     # "70%x5" = 5 reps at 70%
+        if after:
+            out.append((None, int(after.group(1)), vals))
+            continue
+        sr = min(srs, key=lambda x: abs(x[0] - pos)) if srs else None
+        sets, reps = (sr[1], sr[2]) if sr and 1 <= sr[1] <= 12 and 1 <= sr[2] <= 15 else (None, None)
+        out.append((sets, reps, vals))
+    return out
+
+
+def parse_prescriptions(text) -> list:
+    """[{exercise, sets, reps, pcts:[(lo,hi)], raw}] from the coach's plan text."""
+    text = str(text or "")
+    if "%" not in text:
+        return []
+    out, last = [], None                 # last = exercise named in the previous bit, for "Squat 70%x5, 75%x3"
+    for clause in _PRESC_SPLIT_RE.split(text):
+        if not clause or not clause.strip():
+            continue
+        hits = []
+        for name, rx in _GYM_ALIAS_RE:
+            for m in rx.finditer(clause):
+                if any(m.start() < e and m.end() > s0 for s0, e, _ in hits):
+                    continue
+                hits.append((m.start(), m.end(), name))
+        hits.sort()
+        if not hits:
+            if last and "%" in clause and not _PRESC_TRACK_RE.search(clause):
+                for sets, reps, vals in _clause_presc(clause):
+                    out.append({"exercise": last, "sets": sets, "reps": reps, "pcts": vals})
+            else:
+                last = None
+            continue
+        for i, (s0, e, name) in enumerate(hits):
+            start = 0 if i == 0 else e
+            stop = hits[i + 1][0] if i + 1 < len(hits) else len(clause)
+            chunk = clause[start:s0] + " " + clause[e:stop] if i == 0 else clause[start:stop]
+            last = name
+            if not name or GYM_EVENTS.get(name, "kg") != "kg":
+                continue
+            for sets, reps, vals in _clause_presc(chunk):
+                out.append({"exercise": name, "sets": sets, "reps": reps, "pcts": vals})
+    return out
+
+
+def prescribed_loads(text, pbs: dict) -> list:
+    """Each prescription with its kilograms from the athlete's PB (None when there's no PB)."""
+    rows = []
+    for p in parse_prescriptions(text):
+        pb = pbs.get(p["exercise"]) if (pbs.get(p["exercise"]) or {}).get("type") == "Gym" else None
+        one_rm = float(pb.get("est_1rm") or pb["value"]) if pb else None
+        kgs = [(_plate(one_rm * lo / 100), _plate(one_rm * hi / 100)) for lo, hi in p["pcts"]] if one_rm else None
+        rows.append({**p, "one_rm": one_rm, "kgs": kgs,
+                     "pb_reps": int(pb.get("reps") or 1) if pb else None})
+    return rows
+
+
+def fmt_prescription(r) -> str:
+    """'Trap bar deadlift 4×3 @ 80% → 160 kg'"""
+    sr = (f" {r['sets']}×{r['reps']}" if r["sets"] and r["reps"]
+          else f" ×{r['reps']}" if r["reps"] else "")
+    pct = " / ".join(f"{lo:g}%" if lo == hi else f"{lo:g}–{hi:g}%" for lo, hi in r["pcts"])
+    if not r["kgs"]:
+        return f"{r['exercise']}{sr} @ {pct} → add a PB for this lift to see kg"
+    kg = " / ".join(_fmt_kg(lo) if lo == hi else f"{_fmt_kg(lo)}–{_fmt_kg(hi)}" for lo, hi in r["kgs"])
+    return f"{r['exercise']}{sr} @ {pct} → {kg} kg"
+
+
+def plan_text_for_row(row) -> str:
+    return " \n ".join(str(row.get(c, "") or "") for c in ("Workout", "Notes")
+                       if str(row.get(c, "") or "").strip().lower() not in ("", "nan", "none"))
+
+
+def prescription_lines(row, athlete: str) -> list:
+    text = plan_text_for_row(row)
+    if "%" not in text:
+        return []
+    try:
+        return [fmt_prescription(r) for r in prescribed_loads(text, current_pbs(athlete))]
+    except Exception as e:
+        print(f"⚠️ prescribed loads {athlete}: {e}")
+        return []
+
+
+def prescription_block(lines: list):
+    if not lines:
+        return None
+    return html.Div([
+        html.Div("YOUR LOADS", className="ts-loads-label"),
+        *[html.Div(t, className="ts-load" + (" ts-load-missing" if "add a PB" in t else "")) for t in lines],
+        html.Div("From your PBs (estimated 1RM), rounded to 2.5 kg.", className="ts-loads-note"),
+    ], className="ts-loads")
+
+
 def summarise_gym_vs_pb(text, pbs: dict) -> list:
     """Top set per exercise (by estimated 1RM) and its % of the PB."""
     by = {}
@@ -4448,6 +4588,7 @@ def todays_session(df: pd.DataFrame, today: dt.date) -> dict | None:
     dur = pd.to_numeric(row.get("Duration", np.nan), errors="coerce")
     return {
         "workout": workout,
+        "plan_text": plan_text_for_row(row),
         "focus": _txt("Focus"),
         "venue": _txt("Venue"),
         "srpe": float(srpe) if pd.notna(srpe) and srpe > 0 else None,
@@ -5210,6 +5351,13 @@ app.index_string = """
                   status bar, so keep the header clear of it. ---- */
           @media (max-width: 768px) { body { padding-top: 14px !important; } }          /* phone in the browser */
           @media (max-width: 768px) and (display-mode: standalone) { body { padding-top: 32px !important; } }  /* home-screen app */
+          /* ---- Prescribed loads ---- */
+          .ts-loads { margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border);
+                      background: rgba(47,128,237,.07); }
+          .ts-loads-label { font-size: 11px; font-weight: 700; letter-spacing: .12em; color: var(--text-muted); margin-bottom: 4px; }
+          .ts-load { font-size: 15px; font-weight: 600; color: var(--text); line-height: 1.45; }
+          .ts-load-missing { font-weight: 500; color: var(--text-muted); }
+          .ts-loads-note { font-size: 11.5px; color: var(--text-muted); margin-top: 4px; }
           /* ---- Next 7 days forecast ---- */
           .fc-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 18px; padding: 14px 14px 12px;
                      max-width: 620px; margin: 0 auto; }   /* same width as the other Home cards on a PC */
@@ -7120,6 +7268,9 @@ def on_day_click(n_clicks_list, close_n, edit_n, athlete_name):
         html.Span("Focus: ", style={"color": "#888", "fontSize": "13px"}),
         html.Span(focus, style={"fontSize": "13px"}),
     ], style={"marginBottom": "10px"}))
+    _loads = prescription_block(prescription_lines(row, athlete_name))
+    if _loads:
+        body.append(_loads)
     body.append(html.Hr(style={"margin": "6px 0 4px 0"}))
     body.append(section_label("Wellness"))
     body.append(html.Div([
@@ -7303,6 +7454,7 @@ def populate_session_context(selected_date, athlete_name):
             html.Span("Key Distance: ", style={"fontWeight": "700", "fontSize": "16px", "color": "var(--text)"}),
             html.Span(str(key_distance), style={"fontSize": "16px", "color": "var(--text-muted)"}),
         ], style={"marginTop": "3px"}) if key_distance else None,
+        prescription_block(prescription_lines(row, athlete_name)),
     ], style={"paddingBottom": "7px", "marginBottom": "7px", "borderBottom": "1px solid #ebebeb"})
 
     focus_card = html.Div([
@@ -10540,6 +10692,9 @@ def update_today_session(athlete_id, _today, _saved):
         children.append(html.Div(session["focus"], className="ts-meta"))
     if meta:
         children.append(html.Div(meta, className="ts-meta"))
+    loads = prescription_lines({"Workout": session.get("plan_text", "")}, athlete_id)
+    if loads:
+        children.append(prescription_block(loads))
     children.append(html.Div([
         html.Div(head, className="ts-advice-head", style={"color": col}),
         html.Div(detail, className="ts-advice-sub"),
@@ -13645,6 +13800,7 @@ def build_chat_context(athlete: str) -> str:
     ahead = d[(d["_d"] > today) & (d["_d"] <= today + dt.timedelta(days=7))]
     plan = [f"- {r['_d']:%a %d %b}: {str(r.get('Focus', '') or '').strip()} | "
             f"{str(r.get('Workout', '') or '').strip()[:160]} | planned sRPE {_chat_fmt(r.get('sRPE'))}"
+            + (f" | loads: {'; '.join(_pl)}" if (_pl := prescription_lines(r, athlete)) else "")
             for _, r in ahead.iterrows() if str(r.get("Workout", "") or "").strip()]
     if plan:
         lines.append("\nPLAN FOR THE NEXT 7 DAYS:")
