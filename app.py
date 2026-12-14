@@ -2419,14 +2419,14 @@ def _radar_fig(df, mode="curr", theme="light"):
 
     dfw = df.copy()
 
-    dims = ["Sleep", "Session", "Soreness", "Fatigue", "Mood"]
+    dims = ["Sleep", "Session", "Soreness", "Energy", "Mood"]      # Fatigue_1_5 is energy: higher = better
     dims_closed = dims + [dims[0]]
 
     column_map = {
         "Session":         "Session_1_5",
         "Sleep":           "Sleep_1_5",
         "Mood":            "Mood_1_5",
-        "Fatigue":         "Fatigue_1_5",
+        "Energy":          "Fatigue_1_5",
         "Soreness":        "Soreness_1_5",
     }
 
@@ -3794,6 +3794,14 @@ def fmt_prescription(r) -> str:
     return f"{r['exercise']}{sr} @ {pct} → {kg} kg"
 
 
+def _num_txt(v) -> str:
+    """30.0 → '30', 6.5 → '6.5', text stays as it is."""
+    try:
+        return f"{float(v):g}"
+    except (TypeError, ValueError):
+        return str(v)
+
+
 def plan_text_for_row(row) -> str:
     return " \n ".join(str(row.get(c, "") or "") for c in ("Workout", "Notes")
                        if str(row.get(c, "") or "").strip().lower() not in ("", "nan", "none"))
@@ -4791,9 +4799,17 @@ def build_load_plot(df: pd.DataFrame, view_mode: str, theme: str = "light"):
 
         x = g["Week"]
 
-        fig.add_bar(x=x, y=g["Load_display"], name="Load",
+        # Weeks still to come are the coach's plan, not work done: draw them faded and dashed.
+        this_week = _week_agg_date(pd.Series([pd.Timestamp(today_adl())])).iloc[0]
+        done = g["Week"] <= this_week
+        fig.add_bar(x=x[done], y=g.loc[done, "Load_display"], name="Load",
                     marker=dict(color="rgba(30,107,214,0.35)", line=dict(color=_BLUE, width=1.8)),
                     hovertemplate="Load: %{y:,.0f}<extra></extra>")
+        if (~done).any():
+            fig.add_bar(x=x[~done], y=g.loc[~done, "Load_display"], name="Planned",
+                        marker=dict(color="rgba(148,163,184,0.10)", line=dict(color="rgba(148,163,184,0.75)", width=1.2),
+                                    pattern=dict(shape="/", fgcolor="rgba(148,163,184,0.55)", size=6)),
+                        hovertemplate="Planned: %{y:,.0f}<extra></extra>")
         fig.add_trace(go.Scatter(x=x, y=g["Acute"], name="Acute (4wk)", mode="lines",
                                  line=dict(color=_TEAL, width=2.0, dash="dot"), line_shape="spline",
                                  line_smoothing=0.75,
@@ -4816,7 +4832,7 @@ def build_load_plot(df: pd.DataFrame, view_mode: str, theme: str = "light"):
                           yaxis=dict(title="Load", **_CLEAN_AXES),
                           yaxis2=dict(title="ACWR", overlaying="y", side="right", range=[0, 2], showgrid=False),
                           legend=_LEGEND_ROW,
-                          bargap=0.3,
+                          bargap=0.3, barmode="overlay",
                           hovermode="x unified", **MOBILE_PLOT_LAYOUT)
         return apply_fig_theme(fig, theme)
 
@@ -4852,9 +4868,15 @@ def build_load_plot(df: pd.DataFrame, view_mode: str, theme: str = "light"):
     d["Load_display"] = d["Load"]
     x = d["Date"]
 
-    fig.add_bar(x=x, y=d["Load_display"], name="Load",
+    done = d["Date"].dt.date <= today_adl()
+    fig.add_bar(x=x[done], y=d.loc[done, "Load_display"], name="Load",
                 marker=dict(color="rgba(30,107,214,0.35)", line=dict(color=_BLUE, width=1.8)),
                 hovertemplate="Load: %{y:,.0f}<extra></extra>")
+    if (~done).any():
+        fig.add_bar(x=x[~done], y=d.loc[~done, "Load_display"], name="Planned",
+                    marker=dict(color="rgba(148,163,184,0.10)", line=dict(color="rgba(148,163,184,0.75)", width=1.2),
+                                pattern=dict(shape="/", fgcolor="rgba(148,163,184,0.55)", size=6)),
+                    hovertemplate="Planned: %{y:,.0f}<extra></extra>")
     fig.add_trace(go.Scatter(x=x, y=d["EWMA7"], name="7d EWMA", mode="lines",
                              line=dict(color=_TEAL, width=2.0, dash="dot"), line_shape="spline", line_smoothing=0.75,
                              hovertemplate="7d: %{y:,.0f}<extra></extra>"))
@@ -4870,7 +4892,7 @@ def build_load_plot(df: pd.DataFrame, view_mode: str, theme: str = "light"):
     fig.update_layout(title="Daily Training Load & Balance", xaxis_title="",
                       xaxis=_CLEAN_AXES, yaxis=dict(title="Load", **_CLEAN_AXES),
                       yaxis2=dict(title="ACWR", overlaying="y", side="right", range=[0, 2], showgrid=False),
-                      legend=_LEGEND_ROW,
+                      legend=_LEGEND_ROW, barmode="overlay",
                       hovermode="x unified", **MOBILE_PLOT_LAYOUT)
     return apply_fig_theme(fig, theme)
 
@@ -4888,7 +4910,7 @@ def build_wellness_plot(df: pd.DataFrame, view_mode: str, theme: str = "light"):
 
     metrics = {
         "Sleep_1_5": ("Sleep", BLUE),
-        "Fatigue_1_5": ("Fatigue", ORANGE),
+        "Fatigue_1_5": ("Energy", ORANGE),
         "Soreness_1_5": ("Soreness", GREEN_DARK),
         "Mood_1_5": ("Mood", PURPLE),
     }
@@ -5351,6 +5373,20 @@ app.index_string = """
                   status bar, so keep the header clear of it. ---- */
           @media (max-width: 768px) { body { padding-top: 14px !important; } }          /* phone in the browser */
           @media (max-width: 768px) and (display-mode: standalone) { body { padding-top: 32px !important; } }  /* home-screen app */
+          .who-line { text-align: center; margin: 2px 0 10px; font-size: 17px; }
+          .who-name { font-weight: 700; color: var(--text); }
+          .who-sep, .who-date { color: var(--text-muted); font-weight: 500; }
+          .cal-hint { text-align: center; padding: 18px 12px 8px; }
+          .cal-hint-txt { font-weight: 700; font-size: 17px; color: var(--text); margin-top: 4px; }
+          .cal-hint-sub { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
+          .verdict-split { display: inline-block; margin: 4px auto 2px; padding: 3px 10px; border: 1px solid;
+                           border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--text); }
+          /* ---- Log form: only the boxes the plan needs ---- */
+          .add-extra-row { display: flex; gap: 8px; flex-wrap: wrap; margin: -2px 0 14px; }
+          .add-extra-btn { border: 1px dashed var(--border); background: transparent; color: var(--accent);
+                           border-radius: 999px; padding: 6px 14px; font-weight: 600; font-size: 14px; }
+          .gym-prefill-note { font-size: 12.5px; color: var(--accent); margin: 2px 0 4px; }
+          .gym-prefill-note:empty { display: none; }
           /* ---- Prescribed loads ---- */
           .ts-loads { margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border);
                       background: rgba(47,128,237,.07); }
@@ -5748,7 +5784,10 @@ app.index_string = """
           .pb-prop { border: 1px solid rgba(47,179,68,0.45); background: rgba(47,179,68,0.10); border-radius: 12px;
                      padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
           .pb-prop-txt { font-size: 14.5px; font-weight: 600; color: var(--text); }
-          .pb-prop-btns { display: flex; gap: 8px; }
+          .pb-prop-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+          .pb-prop-list { font-size: 14px; color: var(--text); margin: 2px 0 10px; line-height: 1.45; }
+          .pb-review-list { margin-top: 10px; }
+          .pb-review-list .pb-prop { background: transparent; }
           .pb-prop-yes, .pb-prop-no { min-height: 40px; padding: 0 16px; border-radius: 10px; font-size: 14px;
                                       font-weight: 700; cursor: pointer; }
           .pb-prop-yes { background: #2fb344; border: none; color: #06210e; }
@@ -6030,7 +6069,14 @@ def build_main_layout(auth_data):
                         html.Div(id="today-date", className="compact-today"),
                     ], lg=6, md=6, width=12),
                 ],
-            ),
+            ) if is_coach else html.Div([
+                # Athletes only ever see themselves: their name and the date on one line.
+                html.Div(dcc.Dropdown(id="athlete-dropdown", options=options, value=default_tab,
+                                      clearable=False, disabled=True), style={"display": "none"}),
+                html.Span(str(default_tab or "").split(" ")[0], className="who-name"),
+                html.Span(" · ", className="who-sep"),
+                html.Span(id="today-date", className="who-date"),
+            ], className="who-line"),
             # Phone: hero Readiness + three supporting dials underneath.
             # Desktop (768px+): CSS lays the same markup out as four in a row.
             html.Div(className="dials-wrap", children=[
@@ -6057,9 +6103,9 @@ def build_main_layout(auth_data):
             html.Div(id="welcome-message", className="mt-3"),
             html.Div(id="badges-row", className="mt-2"),
             html.Div(id="checkin-card", className="mt-3"),
-            html.Div(id="eyecheck-card", className="mt-3"),
             html.Div(id="today-session-card", className="mt-3"),
             html.Div(id="forecast-card", className="mt-3"),
+            html.Div(id="eyecheck-card", className="mt-3"),
             html.Div(pb_card_layout(), className="mt-3"),
             html.Div(id="motivational-message", style={"display": "none"}),
             html.Div(id="garmin-status-badge", className="mt-2"),
@@ -6151,9 +6197,12 @@ def build_main_layout(auth_data):
                 html.Div(id="calendar-grid", className="mb-4"),
             ]),
             html.Hr(),
-            html.H4("Selected Session & Athlete Input", className="mt-3 mb-1"),
-            html.P("Log your session data and generate ADPTVV insights",
-                   style={"color": "var(--text-muted)", "fontSize": "13px", "margin": "0 0 12px 0"}),
+            html.Div([
+                html.I(className="bi bi-hand-index-thumb", style={"fontSize": "22px", "color": "var(--accent)"}),
+                html.Div("Tap a day to log it or see how it went", className="cal-hint-txt"),
+                html.Div("Today is outlined in blue. Green days are logged.", className="cal-hint-sub"),
+            ], id="calendar-hint", className="cal-hint"),
+            html.H4("Log your session", id="session-input-title", className="mt-3 mb-1", style={"display": "none"}),
             html.Div(
                 id="session-input-container",
                 style={"display": "none"},
@@ -6181,12 +6230,21 @@ def build_main_layout(auth_data):
                                         dcc.Textarea(id="athlete-notes",
                                                      placeholder="e.g., Last two reps were my best...",
                                                      style={"width": "100%", "height": "80px", "border": "none"})]),
-                            input_card([html.Label("Sets × Reps × Load"),
-                                        dcc.Textarea(id="sets-reps-load",
-                                                     placeholder="e.g. Back squat 3x3 @ 140kg / Power clean 80x3, 85x2",
-                                                     style={"width": "100%", "height": "80px", "border": "none"}),
-                                        html.Div(id="sets-reps-preview", className="rep-preview")]),
-                            track_reps_input_card(),
+                            html.Div(input_card([
+                                html.Label("Sets × Reps × Load"),
+                                html.Div(id="gym-prefill-note", className="gym-prefill-note"),
+                                dcc.Textarea(id="sets-reps-load",
+                                             placeholder="e.g. Back squat 3x3 @ 140kg / Power clean 80x3, 85x2",
+                                             style={"width": "100%", "height": "80px", "border": "none"}),
+                                html.Div(id="sets-reps-preview", className="rep-preview")]), id="gym-card-wrap"),
+                            html.Div(track_reps_input_card(), id="track-card-wrap"),
+                            html.Div([
+                                html.Button([html.I(className="bi bi-plus-lg me-1"), "Add gym"],
+                                            id="add-gym-btn", n_clicks=0, className="add-extra-btn"),
+                                html.Button([html.I(className="bi bi-plus-lg me-1"), "Add track / field"],
+                                            id="add-track-btn", n_clicks=0, className="add-extra-btn"),
+                            ], id="add-extra-row", className="add-extra-row"),
+                            dcc.Store(id="gym-prefill", data=""),
                             html.Div(
                                 id="unplanned-session-fields",
                                 style={"display": "none"},
@@ -6696,7 +6754,7 @@ def update_radar_chips(athlete_id, mode):
 
         ("Soreness", "Soreness_1_5"),
 
-        ("Fatigue", "Fatigue_1_5"),
+        ("Energy", "Fatigue_1_5"),
 
         ("Mood", "Mood_1_5"),
     ]
@@ -6972,7 +7030,7 @@ def update_forecast(athlete_id, _n, _saved):
 def update_dashboard(athlete_id, view_mode, n_clicks, theme):
     theme = theme if theme in ("dark", "light") else "dark"   # app defaults to dark
     if not athlete_id:
-        today_date_str = today_adl().strftime("%d %b %Y")
+        today_date_str = today_adl().strftime("%A %-d %b")
         return (today_date_str,
                 dial_flip(apple_sessions_ring(None), "Weekly Training Exposure", "—"),
                 dial_flip(streak_dial(0), "Training Streak", "—"),
@@ -6982,7 +7040,7 @@ def update_dashboard(athlete_id, view_mode, n_clicks, theme):
                 go.Figure(), go.Figure(), go.Figure())
 
     today = today_adl()
-    today_date_str = today.strftime("%d %b %Y")
+    today_date_str = today.strftime("%A %-d %b")
     df = load_tab_cached(athlete_id)
 
     dow = today.weekday()
@@ -7125,6 +7183,9 @@ def update_dashboard(athlete_id, view_mode, n_clicks, theme):
     except Exception:
         reason = ""
     reason = (reason[:1].upper() + reason[1:]) if reason else ""
+    # The words take the big dial's colour so the two never look like they disagree.
+    if not is_stale and readiness_val is not None:
+        verdict_col = _RING_COLOURS[dial_class_from_score(readiness_val)]
     verdict = html.Div([
         html.Div(verdict_txt, style={"color": verdict_col}),
         html.Div(reason, className="verdict-reason") if reason else None,
@@ -7172,7 +7233,11 @@ def on_day_click(n_clicks_list, close_n, edit_n, athlete_name):
 
     clicked_date_str = triggered["date"]
     clicked_date = pd.to_datetime(clicked_date_str, errors="coerce").date()
-    header = html.H5(f"Selected session: {clicked_date_str}")
+    try:
+        _nice = pd.to_datetime(clicked_date_str).strftime("%A %-d %b")
+    except Exception:
+        _nice = clicked_date_str
+    header = html.H5(f"Selected session: {_nice}")
 
     if not athlete_name:
         return False, no_update, no_update, {"display": "block"}, clicked_date_str, header
@@ -7275,7 +7340,7 @@ def on_day_click(n_clicks_list, close_n, edit_n, athlete_name):
     body.append(section_label("Wellness"))
     body.append(html.Div([
         metric_box("Sleep", sleep_v, invert=False),
-        metric_box("Fatigue", fatigue_v, invert=False),
+        metric_box("Energy", fatigue_v, invert=False),
         metric_box("Mood", mood_v, invert=False),
         metric_box("Soreness", soreness_v, invert=True),
         metric_box("Post RPE", rpe_v, invert=True),
@@ -7467,15 +7532,15 @@ def populate_session_context(selected_date, athlete_name):
         ]),
         html.Div([
             html.Span("Planned sRPE: ", style={"fontWeight": "700", "fontSize": "16px", "color": "var(--text)"}),
-            html.Span(str(srpe), style={"fontSize": "16px", "color": "var(--text-muted)"}),
+            html.Span(_num_txt(srpe), style={"fontSize": "16px", "color": "var(--text-muted)"}),
         ], style={"marginTop": "3px"}) if srpe else None,
         html.Div([
             html.Span("Duration: ", style={"fontWeight": "700", "fontSize": "16px", "color": "var(--text)"}),
-            html.Span(f"{duration} min", style={"fontSize": "16px", "color": "var(--text-muted)"}),
+            html.Span(f"{_num_txt(duration)} min", style={"fontSize": "16px", "color": "var(--text-muted)"}),
         ], style={"marginTop": "3px"}) if duration else None,
         html.Div([
             html.Span("Load: ", style={"fontWeight": "700", "fontSize": "16px", "color": "var(--text)"}),
-            html.Span(str(load), style={"fontSize": "16px", "color": "var(--text-muted)"}),
+            html.Span(_num_txt(load), style={"fontSize": "16px", "color": "var(--text-muted)"}),
         ], style={"marginTop": "3px"}) if load else None,
     ], style={"paddingBottom": "7px", "marginBottom": "7px", "borderBottom": "1px solid #ebebeb"})
 
@@ -8130,6 +8195,127 @@ def poll_feedback(_n, job, refresh_n):
 
 
 
+_PLAN_GYM_RE = re.compile(r"\b(gym|weights?|lifts?|strength|s&c|power\s*clean|squat|deadlift|tbdl|rdl|bench|"
+                           r"press|clean|snatch|jerk|lunge|step\s*ups?|hip\s*thrust)\b", re.I)
+_PLAN_TRACK_RE = re.compile(r"\b(track|sprints?|accel\w*|tempo|fly|flying|blocks?|hurdles?|max\s*v|speed|"
+                             r"bounds?|jumps?|throws?|lj|tj|hj|pv|shot|discus|javelin|jav|hammer|run|reps)\b|"
+                             r"\b\d{2,3}\s*m\b", re.I)
+_LOG_HIDE, _LOG_SHOW = {"display": "none"}, {"display": "block"}
+
+
+def planned_gym_text(text, pbs: dict) -> str:
+    """Planned lifts written the way the gym box reads them: 'Trap bar deadlift 4x3 @ 157.5kg'."""
+    lines = []
+    for r in prescribed_loads(text, pbs):
+        sets, reps = r["sets"], r["reps"]
+        if not r["kgs"]:
+            lines.append((r["exercise"], f"{r['exercise']} {sets}x{reps}" if sets and reps else r["exercise"]))
+            continue
+        if len(r["kgs"]) > 1:                                   # 70/75/80% → one load per step
+            n = reps or 1
+            lines.append((r["exercise"], f"{r['exercise']} " + ", ".join(f"{lo:g}x{n}" for lo, _hi in r["kgs"])))
+            continue
+        lo = r["kgs"][0][0]                                     # a range starts at the low end
+        if sets and reps:
+            lines.append((r["exercise"], f"{r['exercise']} {sets}x{reps} @ {lo:g}kg"))
+        elif reps:
+            lines.append((r["exercise"], f"{r['exercise']} {lo:g}x{reps}"))
+        else:
+            lines.append((r["exercise"], f"{r['exercise']} @ {lo:g}kg"))
+    # wave sets of one lift ("70%x5, 75%x3") read best on one line: "Back squat 105x5, 112.5x3"
+    merged, last_name = [], None
+    for name, ln in lines:
+        if merged and name == last_name and "@" not in ln and "@" not in merged[-1]:
+            merged[-1] += ", " + ln[len(name) + 1:]
+        else:
+            merged.append(ln)
+        last_name = name
+    return "\n".join(merged)
+
+
+@app.callback(
+    Output("sets-reps-load", "value", allow_duplicate=True),
+    Output("gym-prefill", "data"),
+    Output("gym-prefill-note", "children"),
+    Output("gym-card-wrap", "style"),
+    Output("track-card-wrap", "style"),
+    Output("add-gym-btn", "style"),
+    Output("add-track-btn", "style"),
+    Input("selected-date-store", "data"),
+    State("athlete-dropdown", "value"),
+    State("sets-reps-load", "value"),
+    State("gym-prefill", "data"),
+    State("track-reps-times", "value"),
+    prevent_initial_call=True,
+)
+def shape_log_form(selected_date, athlete_id, gym_now, last_prefill, track_now):
+    """Show the boxes today's plan needs, and start the gym box with the planned lifts and kg."""
+    if not selected_date or not athlete_id:
+        raise PreventUpdate
+    day = pd.to_datetime(selected_date, errors="coerce")
+    if pd.isna(day):
+        raise PreventUpdate
+    df = load_tab_cached(athlete_id)
+    row = None
+    if df is not None and not df.empty and "Date" in df.columns:
+        m = df[pd.to_datetime(df["Date"], errors="coerce").dt.date == day.date()]
+        row = m.iloc[-1] if not m.empty else None
+    plan = plan_text_for_row(row) if row is not None else ""
+    focus = str(row.get("Focus", "") or "") if row is not None else ""
+    saved_gym = str(row.get("Sets_Reps_Load", "") or "").strip() if row is not None else ""
+    saved_track = str(row.get("Track_Reps_Times", "") or "").strip() if row is not None else ""
+    saved_gym = "" if saved_gym.lower() == "nan" else saved_gym
+    saved_track = "" if saved_track.lower() == "nan" else saved_track
+
+    if not plan.strip():                                         # unplanned day: offer everything
+        want_gym = want_track = True
+    else:
+        want_gym = bool(_PLAN_GYM_RE.search(plan + " " + focus)) or bool(parse_prescriptions(plan))
+        want_track = bool(_PLAN_TRACK_RE.search(plan + " " + focus))
+    want_gym = want_gym or bool(saved_gym) or bool((gym_now or "").strip() and gym_now != last_prefill)
+    want_track = want_track or bool(saved_track) or bool((track_now or "").strip())
+
+    value, note, new_prefill = no_update, None, last_prefill or ""
+    box_free = not (gym_now or "").strip() or (gym_now == last_prefill)
+    if box_free:
+        try:
+            pre = planned_gym_text(plan, current_pbs(athlete_id)) if "%" in plan else ""
+        except Exception as e:
+            print(f"⚠️ gym prefill {athlete_id}: {e}")
+            pre = ""
+        if pre and not saved_gym:
+            value, new_prefill = pre, pre
+            note = "Filled in from your plan and PBs — change anything you did differently."
+            want_gym = True
+        elif gym_now:                                           # a different day: clear the old prefill
+            value, new_prefill = "", ""
+    return (value, new_prefill, note,
+            _LOG_SHOW if want_gym else _LOG_HIDE, _LOG_SHOW if want_track else _LOG_HIDE,
+            _LOG_HIDE if want_gym else {}, _LOG_HIDE if want_track else {})
+
+
+app.clientside_callback(
+    """
+    function(n){ if(!n){ return [window.dash_clientside.no_update, window.dash_clientside.no_update]; }
+                 return [{display: "block"}, {display: "none"}]; }
+    """,
+    Output("gym-card-wrap", "style", allow_duplicate=True),
+    Output("add-gym-btn", "style", allow_duplicate=True),
+    Input("add-gym-btn", "n_clicks"),
+    prevent_initial_call=True,
+)
+app.clientside_callback(
+    """
+    function(n){ if(!n){ return [window.dash_clientside.no_update, window.dash_clientside.no_update]; }
+                 return [{display: "block"}, {display: "none"}]; }
+    """,
+    Output("track-card-wrap", "style", allow_duplicate=True),
+    Output("add-track-btn", "style", allow_duplicate=True),
+    Input("add-track-btn", "n_clicks"),
+    prevent_initial_call=True,
+)
+
+
 @app.callback(
     [Output("session-inputs", "data", allow_duplicate=True),
      Output("athlete-notes", "value"),
@@ -8397,9 +8583,10 @@ def render_pb_card(athlete_id, saved, _refresh, dismissed):
         print(f"⚠️ PB proposals: {e}")
         props = []
 
-    children = []
+    children, singles, shorts = [], [], []
     for i, p in enumerate(props):
         when = pd.to_datetime(p["date"]).strftime("%d %b").lstrip("0")
+        shorts.append(_pb_prop_short(p))
         if p.get("kind") == "Gym":
             lift = (f"{p['load']:g} cm" if p.get("unit") == "cm" else
                     f"{p['load']:g} kg × {p['reps']}" + (f" (≈{p['est']:.0f} kg 1RM)" if p["reps"] > 1 else ""))
@@ -8416,12 +8603,26 @@ def render_pb_card(athlete_id, saved, _refresh, dismissed):
             msg = (f"New {kind}PB? {p['event']} {fmt_time(p['time'])}s on {when} "
                    f"(was {fmt_time(p['old'])}s)" if p["old"]
                    else f"Save {p['event']} {fmt_time(p['time'])}s from {when} as your first {kind}PB?")
-        children.append(html.Div(className="pb-prop", children=[
+        singles.append(html.Div(className="pb-prop", children=[
             html.Div(msg, className="pb-prop-txt"),
             html.Div(className="pb-prop-btns", children=[
                 html.Button("Save", id={"type": "pb-accept", "i": i}, n_clicks=0, className="pb-prop-yes"),
                 html.Button("Not a PB", id={"type": "pb-dismiss", "i": i}, n_clicks=0, className="pb-prop-no"),
             ]),
+        ]))
+    if len(singles) <= 1:
+        children += singles
+    else:
+        # Several at once (e.g. one block session): one card, Save all, or review them one by one.
+        children.append(html.Div(className="pb-prop pb-prop-group", children=[
+            html.Div(f"{len(singles)} new PBs from your sessions", className="pb-prop-txt"),
+            html.Div(" · ".join(shorts), className="pb-prop-list"),
+            html.Div(className="pb-prop-btns", children=[
+                html.Button("Save all", id="pb-accept-all", n_clicks=0, className="pb-prop-yes"),
+                html.Button("Review", id="pb-review-btn", n_clicks=0, className="pb-prop-no"),
+                html.Button("None are PBs", id="pb-dismiss-all", n_clicks=0, className="pb-prop-no"),
+            ]),
+            html.Div(singles, id="pb-review-list", style={"display": "none"}, className="pb-review-list"),
         ]))
 
     sprint = [(e, pbs[e]) for e in SPRINT_EVENTS if e in pbs and pbs[e]["type"] == "Track"]
@@ -8775,6 +8976,68 @@ def save_pb_form(n, athlete_id, pb_type, event, value, reps, date_str, setting):
             {"display": "none"}, "Update", 0, False)
 
 
+def _pb_prop_short(p) -> str:
+    if p.get("kind") == "Gym":
+        unit = "cm" if p.get("unit") == "cm" else "kg"
+        return f"{_PB_SHORT.get(p['event'], p['event'])} {p['load']:g} {unit}" + (
+            f" × {p['reps']}" if unit == "kg" and p["reps"] > 1 else "")
+    if p.get("kind") == "Field":
+        return f"{p['event']} {fmt_mark(p['mark'])} m"
+    return f"{p['event']} {fmt_time(p['time'])}s"
+
+
+def _save_pb_proposal(athlete_id: str, p: dict):
+    if p.get("kind") == "Gym":
+        save_pb(athlete_id, "Gym", p["event"], float(p["load"]), int(p["reps"]), p["date"], "session")
+    elif p.get("kind") == "Field":
+        save_pb(athlete_id, "Field", p["event"], float(p["mark"]), 1, p["date"], "session",
+                p.get("setting", "Training"))
+    else:
+        save_pb(athlete_id, "Track", p["event"], float(p["time"]), 1, p["date"], "session",
+                p.get("setting", "Training"))
+
+
+@app.callback(
+    Output("pb-saved", "data", allow_duplicate=True),
+    Output("pb-dismissed", "data", allow_duplicate=True),
+    Input("pb-accept-all", "n_clicks"),
+    Input("pb-dismiss-all", "n_clicks"),
+    State("pb-proposals", "data"),
+    State("pb-dismissed", "data"),
+    State("athlete-dropdown", "value"),
+    prevent_initial_call=True,
+)
+def answer_all_pb_proposals(n_acc, n_dis, props, dismissed, athlete_id):
+    trig = callback_context.triggered_id
+    if not props or not athlete_id or not (n_acc or n_dis):
+        raise PreventUpdate
+    dismissed = list(dismissed or []) + [p["key"] for p in props]
+    if trig != "pb-accept-all":
+        return no_update, dismissed
+    saved = []
+    for p in props:
+        try:
+            _save_pb_proposal(athlete_id, p)
+            saved.append(_pb_prop_short(p))
+        except Exception as e:
+            print(f"❌ PB confirm failed: {e}")
+    if not saved:
+        raise PreventUpdate
+    return ({"t": time.time(), "event": props[0]["event"],
+             "msg": f"{len(saved)} new PBs saved: " + " · ".join(saved)}, dismissed)
+
+
+app.clientside_callback(
+    """
+    function(n){ if(!n){ return window.dash_clientside.no_update; }
+                 return {display: (n % 2 === 1) ? "block" : "none"}; }
+    """,
+    Output("pb-review-list", "style"),
+    Input("pb-review-btn", "n_clicks"),
+    prevent_initial_call=True,
+)
+
+
 @app.callback(
     Output("pb-saved", "data", allow_duplicate=True),
     Output("pb-dismissed", "data"),
@@ -8799,14 +9062,7 @@ def answer_pb_proposal(_acc, _dis, props, dismissed, athlete_id):
     dismissed = list(dismissed or []) + [p["key"]]
     if trig.get("type") == "pb-accept":
         try:
-            if p.get("kind") == "Gym":
-                save_pb(athlete_id, "Gym", p["event"], float(p["load"]), int(p["reps"]), p["date"], "session")
-            elif p.get("kind") == "Field":
-                save_pb(athlete_id, "Field", p["event"], float(p["mark"]), 1, p["date"], "session",
-                        p.get("setting", "Training"))
-            else:
-                save_pb(athlete_id, "Track", p["event"], float(p["time"]), 1, p["date"], "session",
-                        p.get("setting", "Training"))
+            _save_pb_proposal(athlete_id, p)
         except Exception as e:
             print(f"❌ PB confirm failed: {e}")
             raise PreventUpdate
@@ -10695,10 +10951,11 @@ def update_today_session(athlete_id, _today, _saved):
     loads = prescription_lines({"Workout": session.get("plan_text", "")}, athlete_id)
     if loads:
         children.append(prescription_block(loads))
-    children.append(html.Div([
-        html.Div(head, className="ts-advice-head", style={"color": col}),
-        html.Div(detail, className="ts-advice-sub"),
-    ], className="ts-advice", style={"background": bg, "borderColor": border}))
+    if not session["logged"]:                       # advice is for before the session, not after
+        children.append(html.Div([
+            html.Div(head, className="ts-advice-head", style={"color": col}),
+            html.Div(detail, className="ts-advice-sub"),
+        ], className="ts-advice", style={"background": bg, "borderColor": border}))
 
     if session["logged"]:
         children.append(html.Div("Logged ✓", className="ts-logged"))
@@ -13567,7 +13824,7 @@ def update_smart_lens(selected_date, athlete_id, _b1, _b2, _b3, notes, gym, trac
                                                      "background": info["col"],
                                                      "opacity": "1" if n == top else ".75"}),
                 html.I(className=f"bi bi-{info['icon']} lh-ic", style={"color": info["col"]}),
-                html.Div(info["short"], className="lh-l"),
+                html.Div(min(info["short"], info["q"], key=len), className="lh-l"),   # bars are narrow
             ], className="lh-col", title=f"{info['short']}: {n} times"))
         hist = [html.Div(f"Your feedback this season · {total}", className="lens-hint"),
                 html.Div(cols, className="lh-cols")]
@@ -13635,6 +13892,20 @@ app.clientside_callback(
     State({"type": "lens-q", "v": ALL}, "id"),
 )
 
+# Calendar: the "tap a day" hint shows until a day's form is open.
+app.clientside_callback(
+    """
+    function(st){
+        const open = st && st.display && st.display !== "none";
+        return [{display: open ? "none" : "block"}, {display: open ? "block" : "none"}];
+    }
+    """,
+    Output("calendar-hint", "style"),
+    Output("session-input-title", "style"),
+    Input("session-input-container", "style"),
+)
+
+
 # Once the athlete chooses for themselves, say so instead of the app's reason.
 app.clientside_callback(
     """
@@ -13683,6 +13954,7 @@ CHAT_STARTERS = [
     "How has my training load changed this month?",
     "What are my PBs and how close have I been lately?",
     "What's coming up this week?",
+    "When's my best day for a hard session this week?",
     "How has my sleep been compared with usual?",
 ]
 
